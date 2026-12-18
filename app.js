@@ -71,6 +71,7 @@ const idb = {
 let EV = [];
 let DEVICE = {};
 let QUEUED = 0, RECEIVED = 0;
+let SW = 'กำลังตรวจ';
 const evs = type => EV.filter(e => e.type === type);
 async function log(type, data = {}) {
   const e = { type, t: Date.now(), standalone: STANDALONE, data };
@@ -409,6 +410,7 @@ async function storageFacts() {
   const est = s?.estimate ? await s.estimate() : null;
   const mb = b => `${round(b / 1048576, 1).toLocaleString('th-TH')} MB`;
   $('#storage-facts').innerHTML =
+    `<dt>เปิดตอนไม่มีสัญญาณ</dt><dd>${esc(SW)}</dd>` +
     `<dt>เก็บถาวร</dt><dd>${persisted == null ? 'เครื่องนี้ไม่รองรับ' : persisted ? 'ใช่' : 'ยังไม่ใช่'}</dd>` +
     (est ? `<dt>ใช้ไป</dt><dd>${mb(est.usage)} จาก ${mb(est.quota)}</dd>` : '');
   return { persisted, usage: est?.usage, quota: est?.quota };
@@ -764,7 +766,9 @@ function summary() {
   L.push('');
 
   const per = evs('persist').at(-1);
-  L.push('### 10. พื้นที่เก็บ', per ? `- **ขอเก็บถาวร:** ${per.data.ok ? 'ได้' : 'ไม่ได้'} ใช้ไป ${round(per.data.usage / 1048576, 1).toLocaleString('th-TH')} MB จาก ${round(per.data.quota / 1048576).toLocaleString('th-TH')} MB` : '- ยังไม่ได้ทดสอบ', '');
+  const swFail = evs('sw').length;
+  L.push('### 10. พื้นที่เก็บ', `- **เปิดแอปตอนไม่มีสัญญาณ:** ${SW}${swFail ? ` ลงทะเบียนไม่ได้ ${swFail} ครั้งจากที่เปิดแอป ${evs('launch').length} ครั้ง` : ''}`);
+  L.push(per ? `- **ขอเก็บถาวร:** ${per.data.ok ? 'ได้' : 'ไม่ได้'} ใช้ไป ${round(per.data.usage / 1048576, 1).toLocaleString('th-TH')} MB จาก ${round(per.data.quota / 1048576).toLocaleString('th-TH')} MB` : '- ยังไม่ได้ทดสอบ', '');
 
   const sl = evs('sleep');
   L.push('### 11. เวลาเมื่อล็อกจอ');
@@ -881,7 +885,12 @@ async function boot() {
     if (e.data === 'events-changed') { EV = await idb.all('events'); await refreshQueue(); }
   });
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => { SW = 'พร้อม'; storageFacts(); })
+      .catch(e => { SW = `ไม่พร้อม (${e.name})`; storageFacts(); log('sw', { ok: false, err: e.message }); });
+  } else SW = 'เครื่องนี้ไม่รองรับ';
   await checkCaptureReload();
   await refreshQueue();
   storageFacts();

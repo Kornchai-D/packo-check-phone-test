@@ -151,7 +151,9 @@
         <button class="btn" data-act="n-local">แจ้งเตือนใน 10 วินาที</button>
         <button class="btn" data-act="n-push">ลงทะเบียน Push</button>
       </div>
-      <p class="hint">"แจ้งเตือนใน 10 วินาที" ส่งจากหน้าแอปเอง ยังไม่ใช่ Push จริง ส่วน "ลงทะเบียน Push" ดูแค่ว่าเครื่องลงทะเบียนได้ การส่ง Push จริงต้องรอมี server</p>
+      <button class="btn" data-act="n-code">คัดลอกรหัสรับ Push</button>
+      <p class="hint">"แจ้งเตือนใน 10 วินาที" ส่งจากหน้าแอปเอง ยังไม่ใช่ Push จริง ถ้าจะทดสอบ Push จริง ให้แตะ "ลงทะเบียน Push" แล้ว "คัดลอกรหัสรับ Push" ส่งรหัสให้ผู้ดูแลทาง LINE ผู้ดูแลจะส่ง Push มาตอนที่นัดกัน เช่น ตอนล็อกจอ ตอนเปิดโหมดประหยัดแบต และหลังไม่ได้เปิดแอปหลายวัน</p>
+      <ul class="list" id="push-list"></ul>
       <div class="ask" id="ask-notify" hidden></div>
     </div>
   </details>

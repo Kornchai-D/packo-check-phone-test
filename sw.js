@@ -1,6 +1,6 @@
 'use strict';
 /* service worker ของหน้าทดสอบเครื่อง: เก็บหน้าแอปไว้ใช้ตอนไม่มีสัญญาณ และส่งงานค้างเบื้องหลังบนเครื่องที่รองรับ */
-const CACHE = 'phone-test-v1';
+const CACHE = 'phone-test-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -59,15 +59,41 @@ self.addEventListener('sync', e => {
 });
 
 /* ---------- แจ้งเตือน ---------- */
+async function addEvent(type, data) {
+  const db = await openDb();
+  await settle(db.transaction('events', 'readwrite', { durability: 'strict' }).objectStore('events').add({ type, t: Date.now(), standalone: null, data }));
+  const clients = await self.clients.matchAll({ includeUncontrolled: true });
+  clients.forEach(c => c.postMessage('events-changed'));
+}
+
+// Push จริงที่ส่งจาก tools/send-push.mjs: บันทึกว่าได้รับเมื่อไรและช้ากว่าตอนส่งเท่าไร แล้วแสดงแจ้งเตือนทุกครั้ง
+// (iPhone ยกเลิกการรับ Push ถ้าได้รับแล้วไม่แสดงแจ้งเตือน)
 self.addEventListener('push', e => {
-  const d = e.data ? e.data.json() : { title: 'Packo Check ทดสอบ', body: 'ได้รับ Push แล้ว' };
-  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: 'icon-192.png' }));
+  e.waitUntil((async () => {
+    const now = Date.now();
+    let d = null;
+    try { d = e.data ? e.data.json() : null; } catch { d = null; }
+    const id = d?.id ?? 0, kind = d?.kind || 'ทดสอบ';
+    const delayMs = d?.sentAt ? now - d.sentAt : null;
+    let appOpen = false;
+    try {
+      appOpen = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).some(c => c.visibilityState === 'visible');
+      await addEvent('push-in', { id, kind, sentAt: d?.sentAt ?? null, delayMs, appOpen });
+    } catch { /* บันทึกไม่ได้ ยังต้องแสดงแจ้งเตือน */ }
+    const late = delayMs == null ? '' : delayMs < 1000 ? ' มาถึงภายใน 1 วินาที' : ` มาถึงช้ากว่าตอนส่ง ${Math.round(delayMs / 100) / 10} วิ`;
+    await self.registration.showNotification(id ? `Push ทดสอบ ครั้งที่ ${id}` : 'Push ทดสอบ', {
+      body: `${kind}${late}`, icon: 'icon-192.png', tag: `push-${id}-${now}`, data: { id },
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+  const id = e.notification.data?.id;
+  e.waitUntil((async () => {
+    if (id) { try { await addEvent('push-tap', { id }); } catch { /* ไม่เป็นไร */ } }
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const c = list.find(x => 'focus' in x);
     return c ? c.focus() : self.clients.openWindow('./');
-  }));
+  })());
 });

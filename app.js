@@ -3,7 +3,8 @@
    ผลทุกอย่างเก็บใน IndexedDB ของเครื่องนี้ ไม่ส่งออกไปที่ไหน จนกว่าผู้ทดสอบจะกดคัดลอกหรือบันทึกไฟล์เอง */
 
 // กุญแจสาธารณะสำหรับทดสอบการลงทะเบียน Push เท่านั้น ไม่มีกุญแจลับคู่กัน จึงส่ง Push จริงไม่ได้
-const PUSH_KEY = 'BAAevfm_FyxYOj1uZOoUx_46oc5wULXBT-Oz7w18Fxst-ESe_2mUTgr0zYUXF0vjPtkkDixChbSZQJ0ojtzFIWk';
+// กุญแจสาธารณะสำหรับ Push ทดสอบ กุญแจส่งเก็บนอก repo ดู tools/send-push.mjs
+const PUSH_KEY = 'BALVDMdSfdxWL8wFtUDNIjRlsLpyEqXdOa-jC8i2f90QqyRkKIF2xVlWssupm4HLJxnVwJkoHNtD1e40cOvn4hI';
 const GPS_SECONDS = 15;
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
@@ -485,8 +486,13 @@ async function notifyFacts() {
   if (last) pushHost = last.data.ok ? `ได้ (${last.data.host})` : `ไม่ได้ (${last.data.err})`;
   $('#notify-facts').innerHTML =
     `<dt>สิทธิ์แจ้งเตือน</dt><dd>${hasN ? { granted: 'อนุญาตแล้ว', denied: 'ไม่อนุญาต', default: 'ยังไม่ได้ถาม' }[Notification.permission] : 'ใช้ไม่ได้ในโหมดนี้'}</dd>` +
-    `<dt>ลงทะเบียน Push</dt><dd>${esc(pushHost)}</dd>`;
+    `<dt>ลงทะเบียน Push</dt><dd>${esc(pushHost)}</dd>` +
+    `<dt>Push จริงที่ได้รับ</dt><dd>${pushIns().length} ครั้ง</dd>`;
+  const list = pushIns().slice(-5).reverse();
+  $('#push-list').innerHTML = list.map(e => `<li><b>${e.data.id ? `ครั้งที่ ${e.data.id} ` : ''}${esc(e.data.kind)}</b><span class="v">ช้า ${pushDelay(e)}${e.data.appOpen ? ' แอปเปิดอยู่' : ''}</span></li>`).join('');
 }
+const pushIns = () => evs('push-in');
+const pushDelay = e => (e.data.delayMs < 0 ? 'ไม่ถึง 1 วิ' : sec(e.data.delayMs));
 async function notifyPermission() {
   if (!('Notification' in window)) {
     await log('notify', { step: 'perm', res: 'ไม่มีในโหมดนี้' });
@@ -517,16 +523,39 @@ async function notifyPush() {
   try {
     const reg = await navigator.serviceWorker.ready;
     if (!reg.pushManager) throw new DOMException('ไม่มี Push ในโหมดนี้', 'NotSupportedError');
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u.dec(PUSH_KEY) });
+    const sub = await pushSubscription(reg);
     const host = new URL(sub.endpoint).host;
-    await sub.unsubscribe();
     await log('notify', { step: 'push', ok: true, host });
-    toast(`ลงทะเบียนได้ ผ่าน ${host}`);
+    toast(`ลงทะเบียนได้ ผ่าน ${host} แตะ "คัดลอกรหัสรับ Push" แล้วส่งให้ผู้ดูแล`, 5000);
   } catch (e) {
     await log('notify', { step: 'push', ok: false, err: e.name });
     toast(`ลงทะเบียนไม่ได้ (${e.name})`);
   }
   notifyFacts();
+}
+
+// ใช้รหัสรับ Push เดิมถ้าลงทะเบียนด้วยกุญแจเดียวกัน ถ้าเป็นกุญแจเก่าให้ยกเลิกแล้วลงทะเบียนใหม่
+async function pushSubscription(reg) {
+  const old = await reg.pushManager.getSubscription();
+  if (old) {
+    const k = old.options?.applicationServerKey;
+    if (k && b64u.enc(k) === PUSH_KEY) return old;
+    await old.unsubscribe();
+  }
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u.dec(PUSH_KEY) });
+}
+async function copyPushCode() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = reg.pushManager && await reg.pushManager.getSubscription();
+    if (!sub) { toast('แตะ "ลงทะเบียน Push" ก่อน'); return; }
+    const j = sub.toJSON();
+    const code = 'PCPUSH.' + b64u.enc(new TextEncoder().encode(JSON.stringify({ endpoint: j.endpoint, keys: j.keys })));
+    toast(await copyText(code) ? 'คัดลอกรหัสแล้ว ส่งให้ผู้ดูแลทาง LINE ห้ามโพสต์ใน GitHub' : 'คัดลอกไม่ได้ ลองแตะอีกครั้ง', 5000);
+    await log('notify', { step: 'copy-code', host: new URL(j.endpoint).host });
+  } catch (e) {
+    toast(`คัดลอกไม่ได้ (${e.name})`);
+  }
 }
 
 /* ---------------- สแกนนิ้วหรือใบหน้า ---------------- */
@@ -690,7 +719,8 @@ function render() {
   const seen = nv.filter(e => e.data.step === 'seen').at(-1);
   const pushOk = nv.some(e => e.data.step === 'push' && e.data.ok);
   const nBad = nv.some(e => (e.data.step === 'perm' && e.data.res === 'denied') || (e.data.step === 'seen' && !e.data.seen) || (e.data.step === 'push' && !e.data.ok));
-  setTest('t-notify', nv.length ? (nBad ? 'warn' : seen || pushOk ? 'done' : '') : '', seen ? (seen.data.seen ? 'เห็น' : 'ไม่เห็น') : pushOk ? 'ลงทะเบียนได้' : '');
+  const nIn = pushIns().length;
+  setTest('t-notify', nv.length || nIn ? (nBad ? 'warn' : seen || pushOk || nIn ? 'done' : '') : '', nIn ? `Push ${nIn} ครั้ง` : seen ? (seen.data.seen ? 'เห็น' : 'ไม่เห็น') : pushOk ? 'ลงทะเบียนได้' : '');
 
   // สแกน
   const au = evs('auth');
@@ -802,6 +832,11 @@ function summary() {
   if (step('local')) L.push(`- **แจ้งเตือนจากหน้าแอป (ยังไม่ใช่ Push จริง):** ${step('local').ok ? 'ส่งได้' : `ส่งไม่ได้ (${step('local').err})`} ขึ้นช้ากว่ากำหนด ${sec(step('local').lateMs)} เพราะตัวจับเวลาของหน้าแอปช้าลงตอนล็อกจอ`);
   if (step('seen')) L.push(`- **เห็นบนจอ:** ${step('seen').seen ? 'เห็น' : 'ไม่เห็น'}`);
   if (step('push')) L.push(`- **ลงทะเบียน Push:** ${step('push').ok ? `ได้ ผ่าน ${step('push').host}` : `ไม่ได้ (${step('push').err})`}`);
+  const pin = pushIns(), taps = new Set(evs('push-tap').map(e => e.data.id));
+  if (pin.length) {
+    L.push(`- **Push จริงที่ได้รับ:** ${pin.length} ครั้ง`, '', '| ครั้งที่ | เรื่อง | ได้รับเมื่อ | ช้ากว่าตอนส่ง | ตอนได้รับ | แตะเปิด |', '|---|---|---|---|---|---|');
+    for (const e of pin.slice(-20)) L.push(`| ${e.data.id} | ${e.data.kind} | ${fmtTime(e.t)} | ${pushDelay(e)} | ${e.data.appOpen ? 'แอปเปิดอยู่' : 'แอปไม่ได้เปิด'} | ${taps.has(e.data.id) ? 'แตะ' : '–'} |`);
+  }
   L.push('');
 
   const au = evs('auth'), reb = evs('reboot').at(-1);
@@ -854,7 +889,7 @@ const actions = {
   'q-add': addWorkPoint, 'q-bulk': addBulk, 'q-send': () => trySend('ปุ่มส่ง'),
   persist,
   'copy-tg': copyTelegramLink,
-  'n-perm': notifyPermission, 'n-local': notifyLocal, 'n-push': notifyPush,
+  'n-perm': notifyPermission, 'n-local': notifyLocal, 'n-push': notifyPush, 'n-code': copyPushCode,
   'a-create': authCreate, 'a-get': authGet, reboot: markReboot,
   'copy-summary': copySummary, 'save-all': saveAll, reset: resetAll,
 };
@@ -896,7 +931,7 @@ async function boot() {
     $('#installBtn').hidden = true;
   });
   navigator.serviceWorker?.addEventListener('message', async e => {
-    if (e.data === 'events-changed') { EV = await idb.all('events'); await refreshQueue(); }
+    if (e.data === 'events-changed') { EV = await idb.all('events'); await refreshQueue(); notifyFacts(); }
   });
 
   if ('serviceWorker' in navigator) {

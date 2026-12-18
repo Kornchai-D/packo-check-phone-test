@@ -119,6 +119,8 @@ async function readDevice() {
     browser: chrome ? `Chrome ${chrome[1]}` : safari ? `Safari ${safari[1]}` : 'ไม่ทราบ',
     iphone: !!ios, android: !!android, ua,
   };
+  // ตั้งแต่ iOS 26 Safari ไม่บอกรุ่น iOS จริงในข้อมูลเบราว์เซอร์ (ค้างไว้ที่ 18.x) รุ่นของ Safari ตรงกับรุ่น iOS แทน
+  if (ios && !chrome && safari && parseInt(safari[1], 10) >= 26) d.os = `iOS ${safari[1]}`;
   try {
     const h = await navigator.userAgentData?.getHighEntropyValues(['model', 'platformVersion']);
     if (h?.model) d.model = h.model;
@@ -314,6 +316,7 @@ async function readGps() {
   navigator.geolocation.clearWatch(id);
   if (!best) setAcc('±–', true);
   else if (best.acc >= 2000) toast('ค่าคลาดเคลื่อนเกิน 2,000 ม. แปลว่าเครื่องปิด Precise Location อยู่');
+  else if (place === 'ปิด Precise' && best.acc < 500) toast('ค่ายังละเอียดอยู่ แปลว่ายังไม่ได้ปิด Precise Location ปิดในการตั้งค่าของเครื่องแล้วอ่านใหม่', 6000);
   await log('gps', { store, place, before, n: samples.length, best, tFirst: samples[0]?.t ?? null, tBest: best?.t ?? null, err, samples });
   btn.disabled = false;
   btn.textContent = 'อ่านพิกัด 15 วินาที';
@@ -576,8 +579,11 @@ async function authGet() {
 async function markReboot() {
   const launch = evs('launch').at(-1);
   const remembered = !!(launch?.data.lsBefore && launch?.data.cookieBefore);
-  await log('reboot', { remembered, lsBefore: launch?.data.lsBefore, cookieBefore: launch?.data.cookieBefore, credBefore: launch?.data.credBefore });
-  toast(remembered ? 'บันทึกแล้ว แอปยังจำการเข้าใช้ได้หลังเปิดเครื่องใหม่' : 'บันทึกแล้ว แอปจำการเข้าใช้ไม่ได้หลังเปิดเครื่องใหม่');
+  const setBefore = evs('auth').some(e => e.data.step === 'create' && e.data.ok && launch && e.t < launch.t);
+  const credState = launch?.data.credBefore ? 'ยังอยู่' : setBefore ? 'หายไป' : 'ยังไม่ได้ตั้งค่าก่อนปิดเครื่อง';
+  await log('reboot', { remembered, lsBefore: launch?.data.lsBefore, cookieBefore: launch?.data.cookieBefore, credBefore: launch?.data.credBefore, credState });
+  toast((remembered ? 'บันทึกแล้ว แอปยังจำการเข้าใช้ได้' : 'บันทึกแล้ว แอปจำการเข้าใช้ไม่ได้') +
+    (credState === 'ยังอยู่' ? ' แตะ "ลองสแกน" อีกครั้งเพื่อดูว่าการสแกนยังใช้ได้' : credState === 'หายไป' ? '' : ' ครั้งหน้าให้ตั้งค่าการสแกนก่อนปิดเครื่อง'), 5000);
   authFacts();
 }
 
@@ -752,6 +758,9 @@ function summary() {
       const acc = rows.map(e => e.data.best.acc);
       L.push(`| ${p} | ${rows.length} | ±${Math.round(median(acc))} ม. | ±${Math.round(pctl(acc, 90))} ม. | ${share(acc, a => a <= 50)} | ${share(acc, a => a <= 100)} | ${sec(median(rows.map(e => e.data.tBest)))} |`);
     }
+    const offRows = gps.filter(e => e.data.place === 'ปิด Precise' && e.data.best);
+    const stillPrecise = offRows.filter(e => e.data.best.acc < 500).length;
+    if (stillPrecise) L.push('', `- **ปิด Precise:** ${stillPrecise} จาก ${offRows.length} รอบค่ายังละเอียดกว่า 500 ม. แปลว่ายังไม่ได้ปิด Precise Location จริง`);
     const gaps = [...gpsByStore().values()].filter(s => s['หน้าร้าน'] && s['ในอาคาร']).map(s => distance(s['หน้าร้าน'], s['ในอาคาร']));
     if (gaps.length) L.push('', `- **จุดในอาคารห่างจากจุดหน้าร้าน:** ค่ากลาง ${Math.round(median(gaps))} ม. มากสุด ${Math.round(Math.max(...gaps))} ม. จาก ${gaps.length} ร้าน`);
   }
@@ -790,7 +799,7 @@ function summary() {
   L.push('### แจ้งเตือน');
   if (!nv.length) L.push('- ยังไม่ได้ทดสอบ');
   if (step('perm')) L.push(`- **สิทธิ์:** ${step('perm').res}`);
-  if (step('local')) L.push(`- **แจ้งเตือนจากแอป:** ${step('local').ok ? 'ส่งได้' : `ส่งไม่ได้ (${step('local').err})`} ช้ากว่ากำหนด ${sec(step('local').lateMs)}`);
+  if (step('local')) L.push(`- **แจ้งเตือนจากหน้าแอป (ยังไม่ใช่ Push จริง):** ${step('local').ok ? 'ส่งได้' : `ส่งไม่ได้ (${step('local').err})`} ขึ้นช้ากว่ากำหนด ${sec(step('local').lateMs)} เพราะตัวจับเวลาของหน้าแอปช้าลงตอนล็อกจอ`);
   if (step('seen')) L.push(`- **เห็นบนจอ:** ${step('seen').seen ? 'เห็น' : 'ไม่เห็น'}`);
   if (step('push')) L.push(`- **ลงทะเบียน Push:** ${step('push').ok ? `ได้ ผ่าน ${step('push').host}` : `ไม่ได้ (${step('push').err})`}`);
   L.push('');
@@ -801,7 +810,12 @@ function summary() {
   if (!au.length && !reb) L.push('- ยังไม่ได้ทดสอบ');
   if (as('create')) L.push(`- **ตั้งค่า:** ${as('create').ok ? 'ได้' : `ไม่ได้ (${as('create').err})`}`);
   if (as('get')) L.push(`- **สแกน:** ${as('get').ok ? 'ผ่าน' : `ไม่ผ่าน (${as('get').err})`}`);
-  if (reb) L.push(`- **หลังปิดเครื่องแล้วเปิดใหม่:** ${reb.data.remembered ? 'ยังจำการเข้าใช้ได้' : 'จำการเข้าใช้ไม่ได้'}${reb.data.credBefore != null ? ` การสแกนที่ตั้งไว้${reb.data.credBefore ? 'ยังอยู่' : 'หายไป'}` : ''}`);
+  if (reb) {
+    const cs = reb.data.credState;
+    L.push(`- **หลังปิดเครื่องแล้วเปิดใหม่:** ${reb.data.remembered ? 'ยังจำการเข้าใช้ได้' : 'จำการเข้าใช้ไม่ได้'}${cs ? (cs === 'ยังไม่ได้ตั้งค่าก่อนปิดเครื่อง' ? ' ยังไม่ได้ตั้งค่าการสแกนก่อนปิดเครื่อง' : ` การสแกนที่ตั้งไว้${cs}`) : ''}`);
+    const after = au.filter(e => e.data.step === 'get' && e.t > reb.t).at(-1);
+    if (cs === 'ยังอยู่') L.push(`- **ลองสแกนหลังเปิดเครื่อง:** ${after ? (after.data.ok ? 'ผ่าน' : `ไม่ผ่าน (${after.data.err})`) : 'ยังไม่ได้ลอง'}`);
+  }
   return L.join('\n');
 }
 

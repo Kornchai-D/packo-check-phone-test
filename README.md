@@ -1,6 +1,6 @@
 # หน้าทดสอบเครื่อง
 
-> สำเนาของโฟลเดอร์ `prototypes/phone-test` จาก branch `task/phone-test` commit `2157c9c` ของ repo หลักซึ่งเป็น repo ส่วนตัว แก้ที่ repo หลักแล้วค่อยคัดลอกมาที่นี่
+> สำเนาของโฟลเดอร์ `prototypes/phone-test` จาก branch `task/phone-test` commit `c28c942` ของ repo หลักซึ่งเป็น repo ส่วนตัว แก้ที่ repo หลักแล้วค่อยคัดลอกมาที่นี่
 >
 > เปิดใช้ได้ที่ <https://kornchai-d.github.io/packo-check-phone-test/>
 

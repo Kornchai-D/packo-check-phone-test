@@ -150,11 +150,13 @@ async function permCamera(via = 'ปุ่มขอสิทธิ์', boxId = 
   } catch (e) { ok = false; err = e.name; }
   const ms = Math.round(performance.now() - t0);
   await log('perm', { kind: 'กล้อง', via, ok, err, ms, before });
+  permResult('กล้อง', ok, err, before);
   ask(boxId, 'มีกล่องถามสิทธิ์กล้องขึ้นไหม', ['ขึ้น', 'ไม่ขึ้น'], a => log('prompt', { kind: 'กล้อง', via, shown: a === 'ขึ้น', ok, ms }));
 }
 
 async function permGeo() {
   const before = await permState('geolocation');
+  toast('กำลังขอตำแหน่ง รอได้ถึง 20 วินาที', 20000);
   const t0 = performance.now();
   let ok = true, err = null;
   await new Promise(res => navigator.geolocation.getCurrentPosition(
@@ -162,7 +164,30 @@ async function permGeo() {
     { enableHighAccuracy: false, maximumAge: 0, timeout: 20000 }));
   const ms = Math.round(performance.now() - t0);
   await log('perm', { kind: 'ตำแหน่ง', via: 'ปุ่มขอสิทธิ์', ok, err, ms, before });
+  permResult('ตำแหน่ง', ok, err, before);
   ask('ask-perm', 'มีกล่องถามสิทธิ์ตำแหน่งขึ้นไหม', ['ขึ้น', 'ไม่ขึ้น'], a => log('prompt', { kind: 'ตำแหน่ง', via: 'ปุ่มขอสิทธิ์', shown: a === 'ขึ้น', ok, ms }));
+}
+
+// บอกผลหลังกดขอสิทธิ์ เพราะถ้าเครื่องอนุญาตไว้แล้วจะไม่มีกล่องถามขึ้น
+function permResult(kind, ok, err, before) {
+  const help = $('#perm-help');
+  if (ok) {
+    help.hidden = true;
+    toast(`ได้${kind}แล้ว${before === 'granted' ? ' เครื่องอนุญาตไว้ก่อนแล้วจึงไม่มีกล่องถาม' : ''}`, 4000);
+    return;
+  }
+  const denied = err === 1 || err === 'NotAllowedError';
+  if (denied) {
+    help.hidden = false;
+    const iphone = kind === 'กล้อง'
+      ? 'ไม่ได้รับสิทธิ์กล้อง ให้เปิดที่ การตั้งค่า > แอป > Safari > กล้อง แล้วเลือก "ถาม" หรือ "อนุญาต"'
+      : 'ไม่ได้รับสิทธิ์ตำแหน่ง ให้ตรวจสองที่: การตั้งค่า > ความเป็นส่วนตัวและความปลอดภัย > บริการหาตำแหน่ง ต้องเปิดอยู่ และในหัวข้อเว็บไซต์ Safari ต้องให้ใช้ได้ขณะใช้แอป แล้วที่ การตั้งค่า > แอป > Safari > ตำแหน่ง ต้องไม่ใช่ "ปฏิเสธ"';
+    const android = `ไม่ได้รับสิทธิ์${kind} ให้ตรวจสองที่: การตั้งค่า > แอป > Chrome > สิทธิ์ของแอป > ${kind} ต้องให้ใช้ได้ขณะใช้แอป แล้วใน Chrome > การตั้งค่า > การตั้งค่าเว็บไซต์ > ${kind} ต้องไม่บล็อกเว็บนี้`;
+    help.textContent = `${DEVICE.iphone ? iphone : android} จากนั้นปัดปิดแอปแล้วเปิดใหม่`;
+    toast(`ไม่ได้รับสิทธิ์${kind} ดูวิธีเปิดใต้ปุ่ม`, 4000);
+  } else if (err === 2) toast('หาตำแหน่งไม่ได้ ลองไปที่โล่งแล้วกดใหม่', 4000);
+  else if (err === 3) toast('รอตำแหน่งนานเกิน 20 วินาที ลองกดใหม่', 4000);
+  else toast(`ขอ${kind}ไม่ได้ (${err})`, 4000);
 }
 
 /* ---------------- กล้องในหน้าแอป ---------------- */

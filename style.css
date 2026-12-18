@@ -17,6 +17,7 @@ button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulati
 .top>div{max-width:560px;margin:0 auto}
 .top h1{font-size:26px;line-height:1.25;font-weight:800}
 .top p{color:var(--pale);font-size:15px;margin-top:2px}
+.top .ver{font-size:13px;opacity:.8;margin-top:0}
 .mode{display:inline-flex;align-items:center;gap:8px;margin-top:12px;min-height:40px;padding:0 12px;border-radius:6px;font-weight:700;font-size:16px}
 .mode.on{background:var(--lime);color:var(--pine)}
 .mode.off{border:2px dashed var(--lime);color:var(--white)}

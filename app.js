@@ -3,6 +3,8 @@
    ผลทุกอย่างเก็บใน IndexedDB ของเครื่องนี้ ไม่ส่งออกไปที่ไหน จนกว่าผู้ทดสอบจะกดคัดลอกหรือบันทึกไฟล์เอง */
 
 // กุญแจสาธารณะสำหรับทดสอบการลงทะเบียน Push เท่านั้น ไม่มีกุญแจลับคู่กัน จึงส่ง Push จริงไม่ได้
+// เปลี่ยนทุกครั้งที่แก้หน้า ผู้ทดสอบดูจากหัวหน้าแอปได้ว่าได้รุ่นล่าสุดหรือยัง
+const PAGE_VERSION = '19 ธ.ค. 04:55';
 // กุญแจสาธารณะสำหรับ Push ทดสอบ กุญแจส่งเก็บนอก repo ดู tools/send-push.mjs
 const PUSH_KEY = 'BALVDMdSfdxWL8wFtUDNIjRlsLpyEqXdOa-jC8i2f90QqyRkKIF2xVlWssupm4HLJxnVwJkoHNtD1e40cOvn4hI';
 const GPS_SECONDS = 15;
@@ -105,7 +107,7 @@ function ask(boxId, question, options, onAnswer) {
 }
 
 async function permState(name) {
-  try { return (await navigator.permissions.query({ name })).state; } catch { return 'ไม่รองรับ'; }
+  try { return await Promise.race([navigator.permissions.query({ name }).then(r => r.state), sleep(1500).then(() => 'ไม่ตอบ')]); } catch { return 'ไม่รองรับ'; }
 }
 
 /* ---------------- ข้อมูลเครื่อง ---------------- */
@@ -155,13 +157,18 @@ async function permCamera(via = 'ปุ่มขอสิทธิ์', boxId = 
 }
 
 async function permGeo() {
+  toast('กำลังขอตำแหน่ง รอได้ถึง 25 วินาที', 30000);
   const before = await permState('geolocation');
-  toast('กำลังขอตำแหน่ง รอได้ถึง 20 วินาที', 20000);
   const t0 = performance.now();
   let ok = true, err = null;
-  await new Promise(res => navigator.geolocation.getCurrentPosition(
-    () => res(), e => { ok = false; err = e.code; res(); },
-    { enableHighAccuracy: false, maximumAge: 0, timeout: 20000 }));
+  // ถ้าเครื่องไม่ขึ้นกล่องถามและไม่ตอบเลย getCurrentPosition จะรอไม่จบ เพราะ timeout ไม่นับเวลารอสิทธิ์
+  await new Promise(res => {
+    let done = false;
+    const finish = (good, e) => { if (done) return; done = true; clearTimeout(dog); ok = good; err = e; res(); };
+    const dog = setTimeout(() => finish(false, 'ค้าง'), 25000);
+    navigator.geolocation.getCurrentPosition(() => finish(true, null), e => finish(false, e.code),
+      { enableHighAccuracy: false, maximumAge: 0, timeout: 20000 });
+  });
   const ms = Math.round(performance.now() - t0);
   await log('perm', { kind: 'ตำแหน่ง', via: 'ปุ่มขอสิทธิ์', ok, err, ms, before });
   permResult('ตำแหน่ง', ok, err, before);
@@ -176,7 +183,7 @@ function permResult(kind, ok, err, before) {
     toast(`ได้${kind}แล้ว${before === 'granted' ? ' เครื่องอนุญาตไว้ก่อนแล้วจึงไม่มีกล่องถาม' : ''}`, 4000);
     return;
   }
-  const denied = err === 1 || err === 'NotAllowedError';
+  const denied = err === 1 || err === 'NotAllowedError' || err === 'ค้าง';
   if (denied) {
     help.hidden = false;
     const iphone = kind === 'กล้อง'
@@ -184,7 +191,7 @@ function permResult(kind, ok, err, before) {
       : 'ไม่ได้รับสิทธิ์ตำแหน่ง ให้ตรวจสองที่: การตั้งค่า > ความเป็นส่วนตัวและความปลอดภัย > บริการหาตำแหน่ง ต้องเปิดอยู่ และในหัวข้อเว็บไซต์ Safari ต้องให้ใช้ได้ขณะใช้แอป แล้วที่ การตั้งค่า > แอป > Safari > ตำแหน่ง ต้องไม่ใช่ "ปฏิเสธ"';
     const android = `ไม่ได้รับสิทธิ์${kind} ให้ตรวจสองที่: การตั้งค่า > แอป > Chrome > สิทธิ์ของแอป > ${kind} ต้องให้ใช้ได้ขณะใช้แอป แล้วใน Chrome > การตั้งค่า > การตั้งค่าเว็บไซต์ > ${kind} ต้องไม่บล็อกเว็บนี้`;
     help.textContent = `${DEVICE.iphone ? iphone : android} จากนั้นปัดปิดแอปแล้วเปิดใหม่`;
-    toast(`ไม่ได้รับสิทธิ์${kind} ดูวิธีเปิดใต้ปุ่ม`, 4000);
+    toast(err === 'ค้าง' ? `เครื่องไม่ตอบเรื่อง${kind}ภายใน 25 วินาที ดูวิธีตรวจใต้ปุ่ม` : `ไม่ได้รับสิทธิ์${kind} ดูวิธีเปิดใต้ปุ่ม`, 5000);
   } else if (err === 2) toast('หาตำแหน่งไม่ได้ ลองไปที่โล่งแล้วกดใหม่', 4000);
   else if (err === 3) toast('รอตำแหน่งนานเกิน 20 วินาที ลองกดใหม่', 4000);
   else toast(`ขอ${kind}ไม่ได้ (${err})`, 4000);
@@ -346,7 +353,7 @@ async function readGps() {
   await log('gps', { store, place, before, n: samples.length, best, tFirst: samples[0]?.t ?? null, tBest: best?.t ?? null, err, samples });
   btn.disabled = false;
   btn.textContent = 'อ่านพิกัด 15 วินาที';
-  if (before === 'prompt' || (before === 'ไม่รองรับ' && !askedGeoThisLaunch)) {
+  if (before === 'prompt' || ((before === 'ไม่รองรับ' || before === 'ไม่ตอบ') && !askedGeoThisLaunch)) {
     askedGeoThisLaunch = true;
     ask('ask-gps', 'ตอนเริ่มอ่าน มีกล่องถามสิทธิ์ตำแหน่งขึ้นไหม', ['ขึ้น', 'ไม่ขึ้น'], a => log('prompt', { kind: 'ตำแหน่ง', via: 'อ่านพิกัดที่ร้าน', shown: a === 'ขึ้น', ok: !!best }));
   }
@@ -756,6 +763,7 @@ function render() {
 
 function renderHeader() {
   $('#device').textContent = `${DEVICE.os} ${DEVICE.browser}${DEVICE.model ? ` รุ่น ${DEVICE.model}` : ''}`;
+  $('#page-version').textContent = `หน้ารุ่น ${PAGE_VERSION}`;
   const mode = $('#mode');
   mode.className = `mode ${STANDALONE ? 'on' : 'off'}`;
   mode.textContent = STANDALONE ? 'เปิดจากหน้าจอโฮม' : 'เปิดในเบราว์เซอร์';
@@ -775,7 +783,7 @@ function summary() {
   const first = EV[0]?.t, last = EV.at(-1)?.t;
   const days = new Set(launches.map(e => dayKey(e.t))).size;
   L.push('## ผลทดสอบเครื่อง Packo Check', '');
-  L.push(`- **เครื่อง:** ${DEVICE.os} ${DEVICE.browser}${DEVICE.model ? ` รุ่น ${DEVICE.model}` : ''}`);
+  L.push(`- **เครื่อง:** ${DEVICE.os} ${DEVICE.browser}${DEVICE.model ? ` รุ่น ${DEVICE.model}` : ''} ใช้หน้ารุ่น ${PAGE_VERSION}`);
   L.push(`- **ช่วงทดสอบ:** ${first ? `${fmtDay(first)} ถึง ${fmtDay(last)}` : '–'} เปิดแอป ${launches.length} ครั้งใน ${days} วัน โดยเปิดจากหน้าจอโฮม ${launches.filter(e => e.standalone).length} ครั้ง`);
   L.push('- **ไม่มีพิกัด:** สรุปนี้ไม่มีพิกัดของร้านหรือของผู้ทดสอบ', '');
 

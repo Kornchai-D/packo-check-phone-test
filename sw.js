@@ -1,6 +1,6 @@
 'use strict';
 /* service worker ของหน้าทดสอบเครื่อง: เก็บหน้าแอปไว้ใช้ตอนไม่มีสัญญาณ และส่งงานค้างเบื้องหลังบนเครื่องที่รองรับ */
-const CACHE = 'phone-test-v2';
+const CACHE = 'phone-test-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -17,7 +17,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.endsWith('/ping.txt')) return;
-  e.respondWith(fetch(e.request)
+  // no-cache: ถามเว็บทุกครั้งว่าไฟล์เปลี่ยนหรือยัง ไม่ใช้ไฟล์เก่าในเครื่องที่ยังไม่หมดอายุ
+  e.respondWith(fetch(e.request, { cache: 'no-cache' })
     .then(r => {
       if (r.ok && !url.search) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
       return r;

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ทดสอบเครื่อง Packo Check</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D2E27">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ทดสอบเครื่อง">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wdth,wght@62.5..100,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- หน้าทดสอบเครื่อง ทิ้งได้หลังทดสอบเสร็จ ดู README.md
+     ข้อมูลทั้งหมดเก็บในเครื่องนี้เท่านั้น ไม่มีการส่งออกไปที่ไหน จนกว่าผู้ทดสอบจะกดคัดลอกหรือบันทึกไฟล์เอง -->
+<header class="top">
+  <div>
+    <h1>ทดสอบเครื่อง</h1>
+    <p id="device">กำลังอ่านข้อมูลเครื่อง</p>
+    <span id="mode" class="mode off">กำลังตรวจ</span>
+    <p id="install" class="install" hidden></p>
+    <button id="installBtn" class="btn lime" hidden>ติดตั้งลงหน้าจอโฮม</button>
+    <div class="counts" id="counts"></div>
+  </div>
+</header>
+
+<main>
+  <details class="test" id="t-perm">
+    <summary><i class="mk"></i><div><h2>สิทธิ์ตอนเปิดแอป</h2><small>เปิดแอปวันละหลายครั้ง 3 วันติดกัน</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <p>ทุกครั้งที่เปิดแอป ให้กดสองปุ่มนี้ แล้วตอบว่ามีกล่องถามสิทธิ์ขึ้นไหม ระบบนับให้เองว่าถามกี่ครั้ง</p>
+      <div class="row">
+        <button class="btn lime" data-act="perm-camera">ขอกล้อง</button>
+        <button class="btn lime" data-act="perm-geo">ขอตำแหน่ง</button>
+      </div>
+      <div class="ask" id="ask-perm" hidden></div>
+      <dl class="facts" id="perm-facts"></dl>
+    </div>
+  </details>
+
+  <details class="test" id="t-camera">
+    <summary><i class="mk"></i><div><h2>กล้องในหน้าแอป</h2><small>เปิดกล้อง ถ่ายรูป แล้วลองสลับแอปหรือล็อกจอ</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <div class="cam"><video id="video" playsinline muted></video><p id="camNote">แตะ "เปิดกล้อง" เพื่อเริ่ม</p></div>
+      <div class="row">
+        <button class="btn lime" data-act="cam-open">เปิดกล้อง</button>
+        <button class="btn" data-act="cam-shot" disabled id="shotBtn">ถ่ายรูป</button>
+      </div>
+      <div class="shot" id="lastShot" hidden><img alt="รูปล่าสุด"><p class="hint"></p></div>
+      <p class="hint">ลองสลับไปแอปอื่น ล็อกจอ หรือรับสาย แล้วกลับมาแตะ "เปิดกล้อง" อีกครั้ง ถ้าภาพเป็นสีดำ ระบบจะบันทึกให้เอง</p>
+      <div class="ask" id="ask-camera" hidden></div>
+    </div>
+  </details>
+
+  <details class="test" id="t-capture">
+    <summary><i class="mk"></i><div><h2>ปุ่มถ่ายรูปสำรอง</h2><small>เปิดแอปกล้องของเครื่องแทนกล้องในหน้าแอป</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <p>แตะปุ่มด้านล่าง แล้วดูว่าเครื่องเปิดกล้องตรง หรือมีเมนูให้เลือกรูปเก่าจากคลังภาพ</p>
+      <label class="btn lime" for="capInput">ถ่ายรูปด้วยแอปกล้อง</label>
+      <input id="capInput" type="file" accept="image/*" capture="environment" hidden>
+      <div class="ask" id="ask-capture" hidden></div>
+      <ul class="list" id="cap-list"></ul>
+    </div>
+  </details>
+
+  <details class="test" id="t-gps" open>
+    <summary><i class="mk"></i><div><h2>พิกัดที่ร้านจริง</h2><small>อย่างน้อย 20 ร้าน ทั้งหน้าร้านและในอาคาร</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <label class="field"><span>รหัสร้าน ใช้ตัวเลขหรือชื่อย่อก็พอ</span><input id="store" placeholder="เช่น ร้าน 01" autocomplete="off" enterkeyhint="done"></label>
+      <div class="seg" id="place" role="group" aria-label="ยืนตรงไหน">
+        <button aria-pressed="true" data-place="หน้าร้าน">หน้าร้าน</button>
+        <button aria-pressed="false" data-place="ในอาคาร">ในอาคาร</button>
+        <button aria-pressed="false" data-place="ปิด Precise">ปิด Precise Location</button>
+        <button aria-pressed="false" data-place="ตำแหน่งจำลอง">ใช้แอปตำแหน่งจำลอง</button>
+      </div>
+      <div class="gauge" aria-live="polite">
+        <div class="acc idle" id="acc"><span>±–</span><small>ม.</small></div>
+        <div class="meta" id="gpsMeta"><span>ยังไม่ได้อ่าน</span></div>
+        <div class="bar"><i id="gpsBar"></i></div>
+      </div>
+      <button class="btn lime" data-act="gps-read" id="gpsBtn">อ่านพิกัด 15 วินาที</button>
+      <p class="hint">ตัวเลขใหญ่คือรัศมีความคลาดเคลื่อนที่ดีที่สุดในรอบนี้ ยิ่งน้อยยิ่งแม่น ระบบเก็บค่าที่ดีที่สุดให้เอง</p>
+      <div class="ask" id="ask-gps" hidden></div>
+      <ul class="list" id="gps-list"></ul>
+    </div>
+  </details>
+
+  <details class="test" id="t-queue">
+    <summary><i class="mk"></i><div><h2>งานค้างตอนไม่มีสัญญาณ</h2><small>เปิดโหมดเครื่องบิน บันทึก ปิดเครื่อง แล้วค่อยส่ง</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <ol class="hint">
+        <li>1. เปิดโหมดเครื่องบิน แล้วแตะ "บันทึกจุดงาน" หลายครั้งตลอดวัน</li>
+        <li>2. ปัดปิดแอป รีสตาร์ตเครื่อง แล้วปิดโหมดเครื่องบิน</li>
+        <li>3. เปิดแอปนี้ ระบบจะลองส่งเอง ดูว่างานค้างเหลือ 0 และไม่มีรายการซ้ำ</li>
+      </ol>
+      <dl class="facts" id="queue-facts"></dl>
+      <div class="row">
+        <button class="btn lime" data-act="q-add">บันทึกจุดงาน</button>
+        <button class="btn" data-act="q-send">ส่งงานค้าง</button>
+      </div>
+      <button class="txt" data-act="q-bulk">เพิ่มงานค้าง 10 รายการ รูปละประมาณ 300 KB (ใช้ตอนเครื่องเกือบเต็ม)</button>
+      <p class="hint">ระบบนี้ยังไม่มี server จริง การ "ส่ง" จึงย้ายงานไปเก็บอีกที่หนึ่งในเครื่อง หลังตรวจว่ามีสัญญาณจริง เพื่อดูว่างานไม่หายและไม่ซ้ำ</p>
+    </div>
+  </details>
+
+  <details class="test" id="t-storage">
+    <summary><i class="mk"></i><div><h2>พื้นที่เก็บในเครื่อง</h2><small>ขอให้เครื่องไม่ลบข้อมูลของแอปนี้</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <dl class="facts" id="storage-facts"></dl>
+      <button class="btn lime" data-act="persist">ขอเก็บข้อมูลถาวร</button>
+    </div>
+  </details>
+
+  <details class="test" id="t-clock">
+    <summary><i class="mk"></i><div><h2>เวลาเมื่อล็อกจอ</h2><small>ล็อกจออย่างน้อย 1 นาที แล้วกลับมา</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <p>ไม่ต้องกดอะไร ล็อกจอแล้วกลับมาที่แอปนี้ ระบบเทียบนาฬิกาของเครื่องกับตัวจับเวลาของหน้าเว็บให้เอง</p>
+      <ul class="list" id="clock-list"></ul>
+    </div>
+  </details>
+
+  <details class="test" id="t-links">
+    <summary><i class="mk"></i><div><h2>ลิงก์ออกไปแล้วกลับมา</h2><small>เบอร์โทร แผนที่ เว็บอื่น และ Telegram</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <p>แตะทีละลิงก์ แล้วกลับมาที่แอปนี้ ตอบว่าลิงก์เปิดที่ไหน แล้วลองเปิดกล้องอีกครั้ง</p>
+      <div class="opts" id="links">
+        <a class="btn" data-link="เบอร์โทร" href="tel:0000000000">เบอร์โทร (ไม่ต้องโทรจริง)</a>
+        <a class="btn" data-link="แผนที่ หน้าเดิม" href="https://maps.google.com/?q=13.7466,100.5393">แผนที่ เปิดในหน้าเดิม</a>
+        <a class="btn" data-link="แผนที่ หน้าใหม่" href="https://maps.google.com/?q=13.7466,100.5393" target="_blank" rel="noopener">แผนที่ เปิดหน้าใหม่</a>
+        <a class="btn" data-link="เว็บอื่น หน้าใหม่" href="https://packo.co/" target="_blank" rel="noopener">เว็บ packo.co เปิดหน้าใหม่</a>
+        <a class="btn" data-link="Telegram" href="https://t.me/telegram">ลิงก์ Telegram (t.me)</a>
+      </div>
+      <div class="ask" id="ask-link" hidden></div>
+      <p class="hint">ทดสอบกลับทาง: แตะปุ่มนี้เพื่อคัดลอกลิงก์ แล้วส่งให้ตัวเองใน Telegram แตะลิงก์จากในแชต ระบบจะบันทึกเองว่าเปิดในแอปนี้หรือในเบราว์เซอร์</p>
+      <button class="btn" data-act="copy-tg">คัดลอกลิงก์สำหรับส่งใน Telegram</button>
+      <ul class="list" id="link-list"></ul>
+    </div>
+  </details>
+
+  <details class="test" id="t-notify">
+    <summary><i class="mk"></i><div><h2>แจ้งเตือน</h2><small>บน iPhone ต้องเปิดจากหน้าจอโฮมก่อน</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <dl class="facts" id="notify-facts"></dl>
+      <button class="btn lime" data-act="n-perm">ขอสิทธิ์แจ้งเตือน</button>
+      <div class="row">
+        <button class="btn" data-act="n-local">แจ้งเตือนใน 10 วินาที</button>
+        <button class="btn" data-act="n-push">ลงทะเบียน Push</button>
+      </div>
+      <p class="hint">"แจ้งเตือนใน 10 วินาที" ส่งจากหน้าแอปเอง ยังไม่ใช่ Push จริง ส่วน "ลงทะเบียน Push" ดูแค่ว่าเครื่องลงทะเบียนได้ การส่ง Push จริงต้องรอมี server</p>
+      <div class="ask" id="ask-notify" hidden></div>
+    </div>
+  </details>
+
+  <details class="test" id="t-auth">
+    <summary><i class="mk"></i><div><h2>สแกนนิ้วหรือใบหน้า</h2><small>และอยู่ในระบบต่อได้หลังปิดเครื่อง</small></div><span class="res"></span></summary>
+    <div class="panel">
+      <dl class="facts" id="auth-facts"></dl>
+      <div class="row">
+        <button class="btn lime" data-act="a-create">ตั้งค่าการสแกน</button>
+        <button class="btn" data-act="a-get">ลองสแกน</button>
+      </div>
+      <p class="hint">ระบบจะสร้างรหัสผ่านแบบสแกนชื่อ "Packo Check ทดสอบ" ไว้ในเครื่อง ลบได้ในการตั้งค่ารหัสผ่านของเครื่องหลังทดสอบ</p>
+      <button class="btn" data-act="reboot">ฉันเพิ่งปิดเครื่องแล้วเปิดใหม่</button>
+    </div>
+  </details>
+
+  <p class="hint" style="margin-top:20px">ผลทั้งหมดเก็บในเครื่องนี้เท่านั้น จะออกจากเครื่องเมื่อคุณกดคัดลอกหรือบันทึกไฟล์เอง</p>
+  <button class="txt" data-act="reset">ล้างผลทดสอบทั้งหมดในเครื่องนี้</button>
+</main>
+
+<div class="dock"><div>
+  <button class="btn lime" data-act="copy-summary">คัดลอกสรุป</button>
+  <button class="btn" data-act="save-all">บันทึกไฟล์ผล</button>
+</div></div>
+<p class="toast" id="toast" role="status"></p>
+
+<script src="app.js"></script>
+</body>
+</html>

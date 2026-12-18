@@ -4,7 +4,7 @@
 
 // กุญแจสาธารณะสำหรับทดสอบการลงทะเบียน Push เท่านั้น ไม่มีกุญแจลับคู่กัน จึงส่ง Push จริงไม่ได้
 // เปลี่ยนทุกครั้งที่แก้หน้า ผู้ทดสอบดูจากหัวหน้าแอปได้ว่าได้รุ่นล่าสุดหรือยัง
-const PAGE_VERSION = '19 ธ.ค. 04:55';
+const PAGE_VERSION = '19 ธ.ค. 05:20';
 // กุญแจสาธารณะสำหรับ Push ทดสอบ กุญแจส่งเก็บนอก repo ดู tools/send-push.mjs
 const PUSH_KEY = 'BALVDMdSfdxWL8wFtUDNIjRlsLpyEqXdOa-jC8i2f90QqyRkKIF2xVlWssupm4HLJxnVwJkoHNtD1e40cOvn4hI';
 const GPS_SECONDS = 15;
@@ -845,8 +845,12 @@ function summary() {
   const sl = evs('sleep');
   L.push('### 11. เวลาเมื่อล็อกจอ');
   L.push(sl.length
-    ? `- **ออกจากแอป:** ${sl.length} ครั้ง นานสุด ${duration(Math.max(...sl.map(e => e.data.dW)))} ตัวจับเวลาของหน้าเว็บเดินต่อ ${sl.filter(e => e.data.dP / e.data.dW > 0.95).length} ครั้ง หยุดเดิน ${sl.filter(e => e.data.dP / e.data.dW < 0.05).length} ครั้ง`
+    ? `- **ออกจากแอป:** ${sl.length} ครั้ง นานสุด ${duration(Math.max(...sl.map(e => e.data.dW)))} ตัวจับเวลาของหน้าเว็บเดินต่อ ${sl.filter(e => e.data.dP / e.data.dW > 0.95).length} ครั้ง หยุดเดิน ${sl.filter(e => e.data.dP / e.data.dW < 0.05).length} ครั้ง เดินแค่บางส่วน ${sl.filter(e => { const r = e.data.dP / e.data.dW; return r >= 0.05 && r <= 0.95; }).length} ครั้ง`
     : '- ยังไม่ได้ทดสอบ');
+  if (sl.length) {
+    L.push('', '| ออกจากแอปนาน | ตัวจับเวลาเดิน |', '|---|---|');
+    for (const e of sl.slice(-12)) L.push(`| ${duration(e.data.dW)} | ${Math.round(e.data.dP / e.data.dW * 100)}% |`);
+  }
   L.push('');
 
   const links = evs('link'), afterLink = evs('perm').filter(e => e.data.via.startsWith('หลังลิงก์')), fromTg = launches.filter(e => e.data.from === 'telegram');
